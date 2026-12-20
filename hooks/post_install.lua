@@ -8,7 +8,14 @@ function PLUGIN:PostInstall(ctx)
     local raw_version = (sdkInfo and sdkInfo.version) or ctx.runtimeVersion or ctx.version or "latest"
     local raw_tag = tostring(raw_version)
     local version = raw_tag:gsub("^v", "")
-    local release_tag = (raw_tag == "latest" or raw_tag == "") and "latest" or ("v" .. version)
+    local release_tag
+    if raw_tag == "latest" or raw_tag == "" then
+        release_tag = "latest"
+    elseif version:match("^0%.%d+%.%d+$") then
+        release_tag = "v" .. version
+    else
+        release_tag = version
+    end
 
     local os_type = RUNTIME.osType:lower()
     local arch_type = (RUNTIME.archType or ""):lower()
