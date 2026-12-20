@@ -305,9 +305,13 @@ cp -Rf "$stage/$pkg_name"/. "$target"/
 
     if not test_path(join_path(source_dir, "CMakeLists.txt")) then
         os.execute(string.format('rm -rf "%s"', source_dir))
-        local clone_ref = (release_tag ~= "latest") and release_tag or "v0.1.4"
-        write_clause_log("Cloning InferSSD source (" .. clone_ref .. ")...", "INFO")
-        run_cmd(string.format('git clone --filter=blob:none --single-branch --branch "%s" https://github.com/wici-ai/inferssd.git "%s"', clone_ref, source_dir))
+        if release_tag ~= "latest" then
+            write_clause_log("Cloning InferSSD source (" .. release_tag .. ")...", "INFO")
+            run_cmd(string.format('git clone --filter=blob:none --single-branch --branch "%s" https://github.com/wici-ai/inferssd.git "%s"', release_tag, source_dir))
+        else
+            write_clause_log("Cloning InferSSD source (default branch)...", "INFO")
+            run_cmd(string.format('git clone --filter=blob:none --single-branch https://github.com/wici-ai/inferssd.git "%s"', source_dir))
+        end
     end
 
     write_clause_log("Installing CMake, Ninja, and InferSSD Python framework...", "INFO")
