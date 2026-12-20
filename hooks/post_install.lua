@@ -93,14 +93,29 @@ function PLUGIN:PostInstall(ctx)
         or string.format("https://github.com/wici-ai/inferssd/releases/download/%s", release_tag)
 
     -- ==============================================================================
-    -- 1. WINDOWS X64: PREBUILT ARCHIVE VIA latest-windows.json
+    -- 1. WINDOWS X64: PREBUILT ARCHIVE VIA latest-windows-{vulkan,cuda}.json
     -- ==============================================================================
     if is_win then
         if arch_type ~= "amd64" and arch_type ~= "x86_64" then
             error("[inferssd] Windows x64 (amd64) is required.")
         end
 
-        local listing_url = base_release_url .. "/latest-windows.json"
+        local manifest_file
+        if release_tag:match("^v0%.%d+%.%d+$") then
+            manifest_file = "latest-windows.json"
+        else
+            local forced_backend = (os.getenv("INFERSSD_BACKEND") or ""):lower()
+            local backend
+            if forced_backend == "cuda" or forced_backend == "vulkan" then
+                backend = forced_backend
+            else
+                local nv = capture_cmd("where nvidia-smi 2>nul"):gsub("[\r\n]+", "")
+                backend = (nv ~= "") and "cuda" or "vulkan"
+            end
+            manifest_file = string.format("latest-windows-%s.json", backend)
+        end
+
+        local listing_url = base_release_url .. "/" .. manifest_file
         local stage_dir = join_path(clause_temp_dir, "inferssd-win-" .. tostring(os.time()))
         write_clause_log("Fetching Windows release manifest (" .. listing_url .. ")...", "INFO")
 
@@ -112,11 +127,11 @@ function PLUGIN:PostInstall(ctx)
             $target = '%s'
             New-Item -ItemType Directory -Force -Path $stage, $target | Out-Null
             try {
-                $listing = Join-Path $stage 'latest-windows.json'
+                $listing = Join-Path $stage '%s'
                 Invoke-WebRequest -UseBasicParsing -Uri '%s' -OutFile $listing
                 $pkg = Get-Content -LiteralPath $listing -Raw | ConvertFrom-Json
-                if ($pkg.schema -ne 'inferssd-package 1' -or $pkg.platform -ne 'windows-x64') {
-                    throw 'Unsupported Windows package manifest.'
+                if ($pkg.schema -ne 'inferssd-package 1' -or -not ($pkg.platform -like 'windows-x64*')) {
+                    throw ("Unsupported Windows package manifest (schema=" + $pkg.schema + ", platform=" + $pkg.platform + ").")
                 }
                 $archive = Join-Path $stage $pkg.file
                 Write-Host ("[inferssd][INFO] Downloading " + $pkg.file + " (" + [math]::Ceiling($pkg.size / 1000000) + " MB)...")
@@ -146,7 +161,7 @@ function PLUGIN:PostInstall(ctx)
             } finally {
                 if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
             }
-        ]], stage_dir, target_dir, listing_url)
+        ]], stage_dir, target_dir, manifest_file, listing_url)
 
         local ps_file = join_path(clause_temp_dir, "clause-inferssd-install-" .. tostring(os.time()) .. ".ps1")
         local f_ps = io.open(ps_file, "w")
@@ -164,7 +179,7 @@ function PLUGIN:PostInstall(ctx)
             error("[inferssd] Extracted Windows package is missing bin/inferssd.exe or engine-resources.json.")
         end
 
-        write_clause_log("InferSSD Windows x64 prebuilt engine provisioned.", "INFO")
+        write_clause_log("InferSSD Windows x64 prebuilt engine provisioned (" .. manifest_file .. ").", "INFO")
         return
     end
 
